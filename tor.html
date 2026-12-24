@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#050505">
+<title>Nur mit Passwort</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400..600&family=Manrope:wght@400..700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+html{height:100%;background:#050505;color:#f5ebd6;color-scheme:dark}
+body{min-height:100%;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse 70% 75% at 50% 50%,#8f0b08,#2a0406 58%,#050505 92%) fixed;font:400 1rem/1.55 Manrope,system-ui,sans-serif}
+form{width:min(100%,400px);text-align:center}
+h1{font:400 clamp(2.4rem,9vw,3.4rem)/1.08 "Bodoni Moda",Didot,Georgia,serif;font-variation-settings:'opsz' 13;margin-bottom:30px;text-wrap:balance}
+label{display:block;text-align:left;font-weight:600;margin-bottom:8px}
+.feld{position:relative}
+input{width:100%;height:58px;padding:0 104px 0 18px;border-radius:18px;border:1px solid rgba(233,190,130,.5);background:rgba(0,0,0,.45);color:inherit;font:inherit;font-size:1.05rem}
+input:focus{outline:2px solid #d9ab62;outline-offset:1px}
+input[aria-invalid=true]{border-color:#ff8a7d}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:focus-visible{outline:2px solid #d9ab62;outline-offset:3px}
+#zeig{position:absolute;right:6px;top:7px;height:44px;padding:0 12px;border-radius:12px;color:#cdbba2;font-size:.92rem}
+#auf{width:100%;min-height:58px;margin-top:16px;border-radius:30px;background:#f5ebd6;color:#260506;font-weight:700;transition:transform .2s}
+#auf:active{transform:scale(.98)}
+#auf:disabled{opacity:.7;cursor:wait}
+#meldung{min-height:1.6em;margin-top:14px;color:#ffc2b8;font-weight:600}
+</style>
+</head>
+<body>
+<form id="tor">
+  <h1>Hier wartet ein Geschenk</h1>
+  <label for="pw">Passwort</label>
+  <div class="feld">
+    <input id="pw" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="meldung" required autofocus>
+    <button type="button" id="zeig" aria-controls="pw">Anzeigen</button>
+  </div>
+  <button id="auf">Öffnen</button>
+  <p id="meldung" role="alert"></p>
+</form>
+<script>
+(async () => {
+  const P = /*PAKET*/;
+  const $ = id => document.getElementById(id), MERKEN = 'jan-schluessel';
+  const bytes = s => Uint8Array.from(atob(s), z => z.charCodeAt(0));
+  const oeffnen = async key => {
+    const klar = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(P.i) }, key, bytes(P.d));
+    const html = new TextDecoder().decode(klar);
+    if (document.readyState === 'loading') await new Promise(w => addEventListener('DOMContentLoaded', w, { once: true }));
+    document.open(); document.write(html); document.close();
+  };
+  $('zeig').onclick = () => { const zu = $('pw').type === 'password'; $('pw').type = zu ? 'text' : 'password'; $('zeig').textContent = zu ? 'Verbergen' : 'Anzeigen'; };
+  $('pw').oninput = () => { $('meldung').textContent = ''; $('pw').removeAttribute('aria-invalid'); };
+  $('tor').onsubmit = async e => {
+    e.preventDefault();
+    if (!window.crypto?.subtle) { $('meldung').textContent = 'Bitte die Seite über https öffnen.'; return; }
+    $('auf').disabled = true; $('auf').textContent = 'Moment…';
+    try {
+      const basis = await crypto.subtle.importKey('raw', new TextEncoder().encode($('pw').value.trim()), 'PBKDF2', false, ['deriveKey']);
+      const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: bytes(P.s), iterations: P.r }, basis, { name: 'AES-GCM', length: 256 }, true, ['decrypt']);
+      const roh = await crypto.subtle.exportKey('raw', key);
+      await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(P.i) }, key, bytes(P.d));
+      try { localStorage.setItem(MERKEN, btoa(String.fromCharCode(...new Uint8Array(roh)))); } catch {}
+      await oeffnen(key);
+    } catch {
+      $('auf').disabled = false; $('auf').textContent = 'Öffnen';
+      $('meldung').textContent = 'Das Passwort stimmt nicht. Achte auf Gross- und Kleinschreibung.';
+      $('pw').setAttribute('aria-invalid', 'true'); $('pw').select();
+    }
+  };
+  // Auf diesem Gerät schon einmal geöffnet? Dann nicht nochmals fragen, damit Neuladen direkt weitermacht.
+  try {
+    const m = localStorage.getItem(MERKEN);
+    if (m) await oeffnen(await crypto.subtle.importKey('raw', bytes(m), 'AES-GCM', false, ['decrypt']));
+  } catch { localStorage.removeItem(MERKEN); }
+})();
+</script>
+</body>
+</html>
